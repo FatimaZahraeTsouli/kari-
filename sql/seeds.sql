@@ -94,5 +94,5 @@ INSERT INTO entretien
     ('E06', '60342-A-6', 'controle technique', '2026-12-28', NULL, '30000', NULL),
     ('E07', '37129-D-6', 'courroie distribution', '2027-01-08', NULL,'250000', 'urgent avant 80000 km'),
     ('E08', '48213-A-6', 'vidange', '2027-01-02', NULL, '45000', NULL),
-    ('E09', '62458-A-6', 'revision', '2027-03-15', NULL, '120000', NULL),
+    ('E09', '62458-A-6', 'revision', '2027-03-15', NULL, '120000', NULL);
 
