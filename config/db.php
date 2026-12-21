@@ -1,6 +1,9 @@
 
 <?php
 
+
+// fonction database
+
 function db() {
 
     static $pdo = null;
@@ -35,3 +38,12 @@ function db() {
 
     return $pdo;
 }
+
+// fonction redirect 
+
+function redirect($url) {
+    header("Location: " . $url);
+    exit;
+}
+
+
