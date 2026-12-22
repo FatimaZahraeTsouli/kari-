@@ -1,3 +1,14 @@
+<?php
+
+require_once "config/db.php";
+
+$pdo = db();
+
+$stmt = $pdo->query("SELECT * FROM clients");
+
+$clients = $stmt->fetchAll();
+
+?>
 <!DOCTYPE html>
 <html lang="fr">
 
@@ -78,13 +89,32 @@
                         </tr>
                     </thead>
 
-                    <tbody>
-                        <tr>
-                            <td colspan="6" class="p-6 text-center text-gray-400">
-                                Aucun client affiché pour le moment.
-                            </td>
-                        </tr>
-                    </tbody>
+<tbody>
+    <?php if (empty($clients)): ?>
+
+        <tr>
+            <td colspan="6" class="p-6 text-center text-gray-400">
+                Aucun client affiché pour le moment.
+            </td>
+        </tr>
+
+    <?php else: ?>
+
+        <?php foreach ($clients as $client): ?>
+
+            <tr>
+                <td class="p-4"><?= e($client['ref_carnet']) ?></td>
+                <td class="p-4"><?= e($client['nom']) ?></td>
+                <td class="p-4"><?= e($client['prenom']) ?></td>
+                <td class="p-4"><?= e($client['telephone']) ?></td>
+                <td class="p-4"><?= e($client['email']) ?></td>
+                <td class="p-4">Actions</td>
+            </tr>
+
+        <?php endforeach; ?>
+
+    <?php endif; ?>
+</tbody>
                 </table>
             </div>
 
