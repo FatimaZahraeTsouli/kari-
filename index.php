@@ -1,13 +1,125 @@
 <?php
+session_start();
 
+require_once "includes/functions.php";
 require_once "config/db.php";
 
 $pdo = db();
 
+$clientAModifier = null;
+
+if (isset($_GET["modifier"])) {
+    $stmt = $pdo->prepare("
+        SELECT * FROM clients
+        WHERE ref_carnet = :ref
+    ");
+
+    $stmt->execute([
+        ":ref" => $_GET["modifier"]
+    ]);
+
+    $clientAModifier = $stmt->fetch();
+}
+
+$errors = [];
+// modifier un client 
+if (
+    $_SERVER["REQUEST_METHOD"] === "POST" &&
+    ($_POST["action"] ?? "") === "modifier_client"
+) {
+    $ref_carnet = $_POST["ref_carnet"] ?? "";
+
+    $nom = trim($_POST["nom"] ?? "");
+    $prenom = trim($_POST["prenom"] ?? "");
+    $telephone = trim($_POST["telephone"] ?? "");
+    $email = trim($_POST["email"] ?? "");
+    $ville = trim($_POST["ville"] ?? "");
+    $date_permis = $_POST["date_permis"] ?? "";
+    $source = trim($_POST["source"] ?? "");
+    $remarque = trim($_POST["remarque"] ?? "");
+    if (!validerNom($nom)) {
+        $errors[] = "Le nom doit contenir entre 2 et 40 caractères.";
+    }if (!validerNom($prenom)) {
+        $errors[] = "Le prénom doit contenir entre 2 et 40 caractères.";
+    }if (!validerTelephone($telephone)) {
+        $errors[] = "Le téléphone doit contenir 10 chiffres et commencer par 06.";
+    }if (empty($errors)) {
+        $stmt = $pdo->prepare("
+    UPDATE clients SET
+        nom = :nom,
+        prenom = :prenom,
+        telephone = :telephone,
+        email = :email,
+        ville = :ville,
+        date_permis = :date_permis,
+        source = :source,
+        remarque = :remarque
+    WHERE ref_carnet = :ref_carnet");
+    $stmt->execute([
+    ":nom" => $nom,
+    ":prenom" => $prenom,
+    ":telephone" => $telephone,
+    ":email" => $email,
+    ":ville" => $ville,
+    ":date_permis" => $date_permis ?: null,
+    ":source" => $source,
+    ":remarque" => $remarque,
+    ":ref_carnet" => $ref_carnet
+]);
+
+redirect("index.php");
+    }
+
+}
+
+// ajouter un client 
+if (
+    $_SERVER["REQUEST_METHOD"] === "POST" &&
+    ($_POST["action"] ?? "") === "ajouter_client"
+) {
+    $nom = trim($_POST ["nom"] ?? "");
+    $prenom = trim($_POST ["prenom"] ?? "");
+    $telephone = trim($_POST ["telephone"] ?? "");
+    $email = trim($_POST ["email"] ?? "");
+    $ville = trim($_POST ["ville"] ?? "");
+    $date_permis = $_POST["date_permis"] ?? "";
+    $source = trim($_POST["source"] ?? "");
+    $remarque = trim($_POST["remarque"] ?? "");
+    if (!validerNom($nom)) {
+        $errors[] = "Le nom doit contenir entre 2 et 40 caractères.";
+    }if (!validerNom($prenom)){
+        $errors[] = "Le prenom doit contenir entre 2 et 40 caractères.";
+    }if (!validertelephone($telephone)){
+        $errors[] = "le téléphone doit contenir 10 chiffres et commancer par 06.";
+    }if (empty($errors)){
+        $stmt = $pdo->query("
+    SELECT MAX(CAST(SUBSTRING(ref_carnet, 2) AS UNSIGNED))
+    FROM clients");
+    $dernierNumero = $stmt->fetchColumn();
+    $nouveauNumero = ($dernierNumero ?? 0) + 1;
+    $ref_carnet = "C" . str_pad($nouveauNumero, 2, "0", STR_PAD_LEFT);
+    $stmt = $pdo->prepare("
+    INSERT INTO clients ( ref_carnet, nom, prenom, telephone, email, ville, date_permis, source, remarque)
+    VALUES 
+    (:ref_carnet, :nom, :prenom, :telephone, :email, :ville, :date_permis, :source, :remarque)");
+    $stmt->execute([
+    ":ref_carnet" => $ref_carnet,
+    ":nom" => $nom,
+    ":prenom" => $prenom,
+    ":telephone" => $telephone,
+    ":email" => $email,
+    ":ville" => $ville,
+    ":date_permis" => $date_permis ?: null,
+    ":source" => $source,
+    ":remarque" => $remarque
+]);
+redirect("index.php?success=client_ajoute");
+    }
+}
+
 $stmt = $pdo->query("SELECT * FROM clients");
 
 $clients = $stmt->fetchAll();
-
 
 $stmte = $pdo->query("SELECT * FROM vehicule");
 
@@ -22,6 +134,7 @@ $vehicules = $stmte->fetchAll();
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Kraya - Gestion de location</title>
     <link rel="stylesheet" href="assets/css/output.css">
+    <script src="assets/index.js" defer></script>
 </head>
 
 <body class="bg-gray-50 text-gray-800">
@@ -81,6 +194,7 @@ $vehicules = $stmte->fetchAll();
             </div>
 
             <!-- Client table -->
+
             <div class="bg-white border border-gray-200 rounded-xl overflow-x-auto mb-8">
                 <table class="w-full text-sm text-left">
                     <thead class="bg-gray-100 text-gray-600">
@@ -113,7 +227,9 @@ $vehicules = $stmte->fetchAll();
                 <td class="p-4"><?= e($client['prenom']) ?></td>
                 <td class="p-4"><?= e($client['telephone']) ?></td>
                 <td class="p-4"><?= e($client['email']) ?></td>
-                <td class="p-4">Actions</td>
+                <td class="p-4">
+                <button type="button" class="modifier-client" data-ref="<?= e($client['ref_carnet']) ?>" data-nom="<?= e($client['nom']) ?>" data-prenom="<?= e($client['prenom']) ?>" data-telephone="<?= e($client['telephone']) ?> " data-email="<?= e($client['email']) ?>" data-ville="<?= e($client['ville']) ?>" data-date-permis="<?= e($client['date_permis']) ?>" data-source="<?= e($client['source']) ?>" data-remarque="<?= e($client['remarque']) ?>"> Modifier </button>
+                  </td>
             </tr>
 
         <?php endforeach; ?>
@@ -127,7 +243,7 @@ $vehicules = $stmte->fetchAll();
             <div id="form-client" class="bg-white border border-gray-200 rounded-xl p-6">
                 <h3 class="font-bold text-lg mb-5">Ajouter un client</h3>
 
-                <form action="#" method="POST" class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                <form action="index.php" method="POST" class="grid grid-cols-1 md:grid-cols-2 gap-5">
                     <input type="hidden" name="action" value="ajouter_client">
 
                     <div>
@@ -566,6 +682,92 @@ $vehicules = $stmte->fetchAll();
     <footer class="bg-slate-900 text-gray-400 text-center py-6 text-sm">
         © 2026 Kraya - Gestion de location de voitures
     </footer>
+
+
+
+
+             <div id="form-modifier" class="hidden fixed inset-0 z-50 items-center justify-center bg-white/100 p-4">
+                <h3 class="font-bold text-lg mb-5">Modifier un client</h3>
+
+                <form action="index.php" method="POST" class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                    <input type="hidden" name="action" value="modifier_client">
+                    <input type="hidden" name="ref_carnet" id="ref-modification">
+
+                    <div>
+                        <label class="block text-sm font-medium mb-2">Nom</label>
+                        <input type="text" name="nom" id="nom-modification" required placeholder="Nom du client"
+                            class="w-full border border-gray-300 rounded-lg px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-medium mb-2">Prénom</label>
+                        <input type="text" name="prenom" id="prenom-modification" required placeholder="Prénom du client"
+                            class="w-full border border-gray-300 rounded-lg px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-medium mb-2">Téléphone</label>
+                        <input type="tel" name="telephone" id="telephone-modification" required placeholder="06XXXXXXXX"
+                            class="w-full border border-gray-300 rounded-lg px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-medium mb-2">Email</label>
+                        <input type="email" name="email" id="email-modification" placeholder="exemple@email.com"
+                            class="w-full border border-gray-300 rounded-lg px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-medium mb-2" for="ville">Ville</label>
+                        <input type="text" id="ville-modification" name="ville"
+                        class="w-full border border-gray-300 rounded-lg px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+
+                    <div>
+                         <label class="block text-sm font-medium mb-2" for="date_permis">Date d'obtention du permis</label>
+                         <input type="date" id="date_permis-modification" name="date_permis"
+                         class="w-full border border-gray-300 rounded-lg px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+
+                    <div>
+                         <label class="block text-sm font-medium mb-2" for="source">Source</label>
+                        <select id="source-modification" name="source" class="w-full border border-gray-300 rounded-lg px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <option value="">Choisir une source</option>
+                            <option value="Facebook">Facebook</option>
+                            <option value="Instagram">Instagram</option>
+                            <option value="Bouche à oreille">Bouche à oreille</option>
+                            <option value="Site web">Site web</option>
+                            <option value="Autre">Autre</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-medium mb-2" for="remarque">Remarque</label>
+                        <textarea id="remarque-modification" name="remarque" rows= "3"
+                        class="w-full border border-gray-300 rounded-lg px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500"></textarea>
+                    </div>
+
+
+                    <div class="md:col-span-2">
+                        <button id="ajouter-modification" type="submit" class="bg-blue-600 text-white px-6 py-2.5 rounded-lg hover:bg-blue-700">
+                            Enregistrer les modifications
+                        </button>
+                        <button id="annuler-modification" Type="button" class="bg-amber-100 text-black px-6 py-2.5 rounded-lg">
+                                Annuler
+                        </button>
+                    </div>
+
+                </form>
+            </div>
+
+
+
+
+
+
+
+
+
 
 </body>
 
