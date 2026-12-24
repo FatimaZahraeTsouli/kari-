@@ -22,6 +22,40 @@ if (isset($_GET["modifier"])) {
 }
 
 $errors = [];
+// supprimer 
+if (
+    $_SERVER["REQUEST_METHOD"] === "POST" &&
+    ($_POST["action"] ?? "") === "supprimer_client"
+) {
+    $ref_carnet = $_POST["ref_carnet"] ?? "";
+    $stmt = $pdo->prepare("
+    SELECT COUNT(*)
+    FROM reservation
+    WHERE ref_carnet = :ref
+");
+
+$stmt->execute([
+    ":ref" => $ref_carnet
+]);
+
+$nombreReservations = $stmt->fetchColumn();
+if ($nombreReservations == 0){
+        $stmt = $pdo->prepare("
+        DELETE FROM clients
+        WHERE ref_carnet = :ref
+    ");
+
+    $stmt->execute([
+        ":ref" => $ref_carnet
+    ]);
+
+    redirect("index.php");   
+}else {
+    $_SESSION["erreur"] = "Impossible de supprimer ce client : il possède des réservations.";
+    redirect("index.php"); 
+}
+}
+
 // modifier un client 
 if (
     $_SERVER["REQUEST_METHOD"] === "POST" &&
@@ -196,6 +230,13 @@ $vehicules = $stmte->fetchAll();
             <!-- Client table -->
 
             <div class="bg-white border border-gray-200 rounded-xl overflow-x-auto mb-8">
+                <?php if (!empty($_SESSION["erreur"])): ?>
+    <div class="bg-red-100 text-red-700 p-4 rounded-lg mb-4">
+        <?= e($_SESSION["erreur"]) ?>
+    </div>
+
+    <?php unset($_SESSION["erreur"]); ?>
+<?php endif; ?>
                 <table class="w-full text-sm text-left">
                     <thead class="bg-gray-100 text-gray-600">
                         <tr>
@@ -222,15 +263,39 @@ $vehicules = $stmte->fetchAll();
         <?php foreach ($clients as $client): ?>
 
             <tr>
-                <td class="p-4"><?= e($client['ref_carnet']) ?></td>
-                <td class="p-4"><?= e($client['nom']) ?></td>
-                <td class="p-4"><?= e($client['prenom']) ?></td>
-                <td class="p-4"><?= e($client['telephone']) ?></td>
-                <td class="p-4"><?= e($client['email']) ?></td>
-                <td class="p-4">
-                <button type="button" class="modifier-client" data-ref="<?= e($client['ref_carnet']) ?>" data-nom="<?= e($client['nom']) ?>" data-prenom="<?= e($client['prenom']) ?>" data-telephone="<?= e($client['telephone']) ?> " data-email="<?= e($client['email']) ?>" data-ville="<?= e($client['ville']) ?>" data-date-permis="<?= e($client['date_permis']) ?>" data-source="<?= e($client['source']) ?>" data-remarque="<?= e($client['remarque']) ?>"> Modifier </button>
-                  </td>
-            </tr>
+    <td class="p-4"><?= e($client['ref_carnet']) ?></td>
+    <td class="p-4"><?= e($client['nom']) ?></td>
+    <td class="p-4"><?= e($client['prenom']) ?></td>
+    <td class="p-4"><?= e($client['telephone']) ?></td>
+    <td class="p-4"><?= e($client['email']) ?></td>
+
+    <td class="p-4">
+        <button
+            type="button"
+            class="modifier-client"
+            data-ref="<?= e($client['ref_carnet']) ?>"
+            data-nom="<?= e($client['nom']) ?>"
+            data-prenom="<?= e($client['prenom']) ?>"
+            data-telephone="<?= e($client['telephone']) ?>"
+            data-email="<?= e($client['email']) ?>"
+            data-ville="<?= e($client['ville']) ?>"
+            data-date-permis="<?= e($client['date_permis']) ?>"
+            data-source="<?= e($client['source']) ?>"
+            data-remarque="<?= e($client['remarque']) ?>">
+            Modifier
+        </button>
+
+        <form action="index.php" method="POST"
+              onsubmit="return confirm('Voulez-vous vraiment supprimer ce client ?')">
+
+            <input type="hidden" name="action" value="supprimer_client">
+            <input type="hidden" name="ref_carnet"
+                   value="<?= e($client['ref_carnet']) ?>">
+
+            <button type="submit">Supprimer</button>
+        </form>
+    </td>
+</tr>
 
         <?php endforeach; ?>
 
