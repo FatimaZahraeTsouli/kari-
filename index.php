@@ -150,14 +150,30 @@ if (
 redirect("index.php?success=client_ajoute");
     }
 }
-
+// afficher clients 
 $stmt = $pdo->query("SELECT * FROM clients");
-
 $clients = $stmt->fetchAll();
 
+// afficher vehicules 
 $stmte = $pdo->query("SELECT * FROM vehicule");
-
 $vehicules = $stmte->fetchAll();
+
+// afficher reservations 
+$stmt = $pdo->query(" SELECT reservation.*, clients.nom, clients.prenom, vehicule.marque, vehicule.modele FROM reservation
+    INNER JOIN clients
+        ON reservation.ref_carnet = clients.ref_carnet
+    INNER JOIN vehicule
+        ON reservation.immatriculation = vehicule.immatriculation
+");
+$reservations = $stmt->fetchAll();
+
+// // afficher paiement 
+$stmt = $pdo->query("SELECT ref_reservation, montant, date_paiement, mode FROM paiement");
+$paiement = $stmt->fetchAll();
+
+// afficher entretien 
+$stmt = $pdo->query("SELECT * from entretien");
+$entretien = $stmt->fetchAll();
 
 ?>
 <!DOCTYPE html>
@@ -248,7 +264,7 @@ $vehicules = $stmte->fetchAll();
                             <th class="p-4">Actions</th>
                         </tr>
                     </thead>
-
+<!-- affichage de client  -->
 <tbody>
     <?php if (empty($clients)): ?>
 
@@ -268,8 +284,9 @@ $vehicules = $stmte->fetchAll();
     <td class="p-4"><?= e($client['prenom']) ?></td>
     <td class="p-4"><?= e($client['telephone']) ?></td>
     <td class="p-4"><?= e($client['email']) ?></td>
-
     <td class="p-4">
+
+<!-- modifier clients  -->
         <button
             type="button"
             class="modifier-client"
@@ -285,6 +302,7 @@ $vehicules = $stmte->fetchAll();
             Modifier
         </button>
 
+<!-- supprimer clients  -->
         <form action="index.php" method="POST"
               onsubmit="return confirm('Voulez-vous vraiment supprimer ce client ?')">
 
@@ -509,13 +527,47 @@ $vehicules = $stmte->fetchAll();
                         </tr>
                     </thead>
 
-                    <tbody>
-                        <tr>
-                            <td colspan="7" class="p-6 text-center text-gray-400">
-                                Aucune réservation affichée pour le moment.
-                            </td>
-                        </tr>
-                    </tbody>
+<tbody>
+    <?php if (empty($reservations)): ?>
+        <tr>
+            <td colspan="7" class="p-6 text-center text-gray-400">
+                Aucune réservation affichée pour le moment.
+            </td>
+        </tr>
+    <?php else: ?>
+        <?php foreach ($reservations as $reservation): ?>
+            <tr class="border-t border-gray-200">
+                <td class="p-4">
+                    <?= e($reservation['ref']) ?>
+                </td>
+
+                <td class="p-4">
+                    <?= e($reservation['nom'] . ' ' . $reservation['prenom']) ?>
+                </td>
+
+                <td class="p-4">
+                    <?= e($reservation['marque'] . ' ' . $reservation['modele']) ?>
+                </td>
+
+                <td class="p-4">
+                    <?= e($reservation['date_debut']) ?>
+                </td>
+
+                <td class="p-4">
+                    <?= e($reservation['date_fin']) ?>
+                </td>
+
+                <td class="p-4">
+                    <?= e($reservation['statut']) ?>
+                </td>
+
+                <td class="p-4">
+                    —
+                </td>
+            </tr>
+        <?php endforeach; ?>
+    <?php endif; ?>
+</tbody>
                 </table>
             </div>
 
@@ -609,12 +661,25 @@ $vehicules = $stmte->fetchAll();
                         </tr>
                     </thead>
 
+<!-- affichage de paiement  -->
                     <tbody>
+                        <?php if (empty($paiement)): ?>
                         <tr>
                             <td colspan="4" class="p-6 text-center text-gray-400">
                                 Aucun paiement affiché pour le moment.
                             </td>
                         </tr>
+
+                        <?php else: ?>
+                            <?php foreach ($paiement as $paiement): ?>
+                                <tr>
+                                    <td class="p-4"><?=e($paiement['ref_reservation']) ?></td>
+                                    <td class="p-4"><?=e($paiement['date_paiement']) ?></td>
+                                    <td class="p-4"><?=e($paiement['montant']) ?></td>
+                                    <td class="p-4"><?=e($paiement['mode']) ?></td>
+                                </tr>
+                            <?php endforeach; ?>
+                        <?php endif; ?>
                     </tbody>
                 </table>
             </div>
@@ -681,19 +746,38 @@ $vehicules = $stmte->fetchAll();
                 <table class="w-full text-sm text-left">
                     <thead class="bg-gray-100 text-gray-600">
                         <tr>
-                            <th class="p-4">Véhicule</th>
-                            <th class="p-4">Type d'entretien</th>
-                            <th class="p-4">Date</th>
+                            <th class="p-4">Réference</th>
+                            <th class="p-4">Immatriculation</th>
+                            <th class="p-4">Type</th>
+                            <th class="p-4">Date_prévue</th>
+                            <th class="p-4">Date_réalisée</th>
                             <th class="p-4">Coût</th>
+                            <th class="p-4">Détails</th>
                         </tr>
                     </thead>
 
+<!-- affichage d'entretien  -->
                     <tbody>
+                        <?php if (empty($entretien)): ?>
+
                         <tr>
                             <td colspan="4" class="p-6 text-center text-gray-400">
                                 Aucun entretien affiché pour le moment.
                             </td>
                         </tr>
+                        <?php else: ?>
+                            <?php foreach ($entretien as $ligne): ?>
+                                <tr>
+                            <td class="p-4"><?= e($ligne['ref']) ?></td>
+                            <td class="p-4"><?= e($ligne['immatriculation']) ?></td>
+                            <td class="p-4"><?= e($ligne['type']) ?></td>
+                            <td class="p-4"><?= e($ligne['date_prevue'] ?? 'Non définie') ?></td>
+                            <td class="p-4"><?= e($ligne['date_realisee'] ?? 'Non réalisée') ?></td>
+                            <td class="p-4"><?= e($ligne['cout_centimes'] ?? 'Non renseigné') ?></td>
+                            <td class="p-4"><?= e($ligne['details'] ?? 'Aucun détail') ?></td>
+                                </tr>
+                            <?php endforeach; ?>
+                        <?php endif; ?>
                     </tbody>
                 </table>
             </div>
