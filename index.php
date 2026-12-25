@@ -22,7 +22,7 @@ if (isset($_GET["modifier"])) {
 }
 
 $errors = [];
-// supprimer 
+// supprimer clients
 if (
     $_SERVER["REQUEST_METHOD"] === "POST" &&
     ($_POST["action"] ?? "") === "supprimer_client"
@@ -157,6 +157,56 @@ $clients = $stmt->fetchAll();
 // afficher vehicules 
 $stmte = $pdo->query("SELECT * FROM vehicule");
 $vehicules = $stmte->fetchAll();
+
+// supprimer vehicule 
+if (
+    $_SERVER["REQUEST_METHOD"] === "POST" &&
+    ($_POST["action"] ?? "") === "supprimer_vehicule"
+) {
+    $immatriculation = $_POST["immatriculation"] ?? "";
+
+    $stmt = $pdo->prepare("
+        SELECT COUNT(*)
+        FROM reservation
+        WHERE immatriculation = :immatriculation
+    ");
+
+    $stmt->execute([
+        ":immatriculation" => $immatriculation
+    ]);
+
+    $nombreReservations = $stmt->fetchColumn();
+
+    $stmt = $pdo->prepare("
+        SELECT COUNT(*)
+        FROM entretien
+        WHERE immatriculation = :immatriculation
+    ");
+
+    $stmt->execute([
+        ":immatriculation" => $immatriculation
+    ]);
+
+    $nombreEntretiens = $stmt->fetchColumn();
+
+    if ($nombreReservations == 0 && $nombreEntretiens == 0) {
+
+        $stmt = $pdo->prepare("
+            DELETE FROM vehicule
+            WHERE immatriculation = :immatriculation
+        ");
+
+        $stmt->execute([
+            ":immatriculation" => $immatriculation
+        ]);
+
+        redirect("index.php");
+
+    } else {
+        $_SESSION["erreur"] = "Impossible de supprimer ce véhicule : il possède des réservations ou des entretiens.";
+        redirect("index.php");
+    }
+}
 
 // afficher reservations 
 $stmt = $pdo->query(" SELECT reservation.*, clients.nom, clients.prenom, vehicule.marque, vehicule.modele FROM reservation
@@ -443,7 +493,22 @@ $entretien = $stmt->fetchAll();
                 <td class="p-4"><?= e($vehicule["marque"]) ?></td>
                 <td class="p-4"><?= e($vehicule["modele"]) ?></td>
                 <td class="p-4"><?= e($vehicule["prix_jour"]) ?> MAD</td>
-                <td class="p-4">Actions</td>
+                <td class="p-4">
+    <form action="index.php" method="POST">
+
+        <input type="hidden" name="action" value="supprimer_vehicule">
+
+        <input type="hidden" name="immatriculation"
+               value="<?= e($vehicule["immatriculation"]) ?>">
+
+        <button type="submit"
+                class="text-red-600 hover:text-red-800"
+                onclick="return confirm('Voulez-vous vraiment supprimer ce véhicule ?')">
+            Supprimer
+        </button>
+
+    </form>
+</td>
             </tr>
 
         <?php endforeach; ?>
