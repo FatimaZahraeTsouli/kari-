@@ -8,6 +8,22 @@ $pdo = db();
 
 $clientAModifier = null;
 
+$vehiculeAModifier = null;
+
+// récupérer le véhicule à modifier
+if (isset($_GET["modifier_vehicule"])) {
+    $stmt = $pdo->prepare("
+        SELECT * FROM vehicule
+        WHERE immatriculation = :immatriculation
+    ");
+
+    $stmt->execute([
+        ":immatriculation" => $_GET["modifier_vehicule"]
+    ]);
+
+    $vehiculeAModifier = $stmt->fetch();
+}
+
 if (isset($_GET["modifier"])) {
     $stmt = $pdo->prepare("
         SELECT * FROM clients
@@ -158,6 +174,181 @@ $clients = $stmt->fetchAll();
 $stmte = $pdo->query("SELECT * FROM vehicule");
 $vehicules = $stmte->fetchAll();
 
+
+// ajouter vehicule
+if (
+    $_SERVER["REQUEST_METHOD"] === "POST" &&
+    ($_POST["action"] ?? "") === "ajouter_vehicule"
+) {
+    $immatriculation = strtoupper(trim($_POST["immatriculation"] ?? ""));
+    $marque = trim($_POST["marque"] ?? "");
+    $modele = trim($_POST["modele"] ?? "");
+    $prix_jour = $_POST["prix_jour"] ?? "";
+    $annee = $_POST["annee"] ?? "";
+    $kilometrage = $_POST["kilometrage"] ?? "";
+    $errors_vehicule = [];
+
+if (!preg_match('/^\d{5}-[A-Z]-\d$/', $immatriculation)) {
+    $errors_vehicule[] = "L'immatriculation doit respecter le format 12345-A-6.";
+}
+if (empty($marque)) {
+    $errors_vehicule[] = "La marque est obligatoire.";
+}
+
+if (empty($modele)) {
+    $errors_vehicule[] = "Le modèle est obligatoire.";
+}
+if (
+    filter_var($annee, FILTER_VALIDATE_INT) === false ||
+    $annee < 1900 ||
+    $annee > date("Y") + 1
+) {
+    $errors_vehicule[] = "L'année doit être une année valide.";
+}
+
+if (
+    filter_var($kilometrage, FILTER_VALIDATE_INT) === false ||
+    $kilometrage < 0
+) {
+    $errors_vehicule[] = "Le kilométrage doit être un entier positif ou égal à zéro.";
+}
+$prixValide = filter_var($prix_jour, FILTER_VALIDATE_INT, [
+    "options" => [
+        "min_range" => 20000,
+        "max_range" => 80000
+    ]
+]);
+
+if ($prixValide === false) {
+    $errors_vehicule[] = "Le prix doit être un nombre entier entre 20000 et 80000 centimes.";
+}
+if (empty($errors_vehicule)) {
+    $stmt = $pdo->prepare("
+        SELECT COUNT(*)
+        FROM vehicule
+        WHERE immatriculation = :immatriculation
+    ");
+
+    $stmt->execute([
+        ":immatriculation" => $immatriculation
+    ]);
+
+    $vehiculeExiste = $stmt->fetchColumn();
+
+    if ($vehiculeExiste > 0) {
+        $errors_vehicule[] = "Cette immatriculation existe déjà.";
+    }
+}
+if (empty($errors_vehicule)) {
+    $stmt = $pdo->prepare("
+INSERT INTO vehicule (
+    immatriculation, marque, modele, annee, prix_jour, kilometrage
+)
+VALUES (
+    :immatriculation, :marque, :modele, :annee, :prix_jour, :kilometrage
+)
+    ");
+
+    $stmt->execute([
+        ":immatriculation" => $immatriculation,
+        ":marque" => $marque,
+        ":modele" => $modele,
+        ":prix_jour" => $prixValide,
+        ":annee" => $annee,
+        ":kilometrage" => $kilometrage
+    ]);
+
+    redirect("index.php");
+}
+
+}
+
+
+// modifier un véhicule
+if (
+    $_SERVER["REQUEST_METHOD"] === "POST" &&
+    ($_POST["action"] ?? "") === "modifier_vehicule"
+) {
+    $immatriculation = $_POST["immatriculation"] ?? "";
+    $marque = trim($_POST["marque"] ?? "");
+    $modele = trim($_POST["modele"] ?? "");
+    $annee = $_POST["annee"] ?? "";
+    $kilometrage = $_POST["kilometrage"] ?? "";
+    $prix_jour = $_POST["prix_jour"] ?? "";
+
+    $errors_vehicule = [];
+
+    if (empty($marque)) {
+        $errors_vehicule[] = "La marque est obligatoire.";
+    }
+
+    if (empty($modele)) {
+        $errors_vehicule[] = "Le modèle est obligatoire.";
+    }
+
+    if (
+        filter_var($annee, FILTER_VALIDATE_INT) === false ||
+        $annee < 1900 ||
+        $annee > date("Y") + 1
+    ) {
+        $errors_vehicule[] = "L'année doit être une année valide.";
+    }
+
+    if (
+        filter_var($kilometrage, FILTER_VALIDATE_INT) === false ||
+        $kilometrage < 0
+    ) {
+        $errors_vehicule[] = "Le kilométrage doit être un entier positif ou égal à zéro.";
+    }
+
+    $prixValide = filter_var($prix_jour, FILTER_VALIDATE_INT, [
+        "options" => [
+            "min_range" => 20000,
+            "max_range" => 80000
+        ]
+    ]);
+
+    if ($prixValide === false) {
+        $errors_vehicule[] = "Le prix doit être un nombre entier entre 20000 et 80000 centimes.";
+    }
+
+    if (empty($errors_vehicule)) {
+        $stmt = $pdo->prepare("
+            UPDATE vehicule SET
+                marque = :marque,
+                modele = :modele,
+                annee = :annee,
+                prix_jour = :prix_jour,
+                kilometrage = :kilometrage
+            WHERE immatriculation = :immatriculation
+        ");
+
+        $stmt->execute([
+            ":marque" => $marque,
+            ":modele" => $modele,
+            ":annee" => $annee,
+            ":prix_jour" => $prixValide,
+            ":kilometrage" => $kilometrage,
+            ":immatriculation" => $immatriculation
+        ]);
+
+        redirect("index.php");
+    }
+
+    // récupérer les informations pour réafficher le formulaire
+    $stmt = $pdo->prepare("
+        SELECT * FROM vehicule
+        WHERE immatriculation = :immatriculation
+    ");
+
+    $stmt->execute([
+        ":immatriculation" => $immatriculation
+    ]);
+
+    $vehiculeAModifier = $stmt->fetch();
+}
+
+
 // supprimer vehicule 
 if (
     $_SERVER["REQUEST_METHOD"] === "POST" &&
@@ -177,19 +368,7 @@ if (
 
     $nombreReservations = $stmt->fetchColumn();
 
-    $stmt = $pdo->prepare("
-        SELECT COUNT(*)
-        FROM entretien
-        WHERE immatriculation = :immatriculation
-    ");
-
-    $stmt->execute([
-        ":immatriculation" => $immatriculation
-    ]);
-
-    $nombreEntretiens = $stmt->fetchColumn();
-
-    if ($nombreReservations == 0 && $nombreEntretiens == 0) {
+    if ($nombreReservations == 0) {
 
         $stmt = $pdo->prepare("
             DELETE FROM vehicule
@@ -203,7 +382,7 @@ if (
         redirect("index.php");
 
     } else {
-        $_SESSION["erreur"] = "Impossible de supprimer ce véhicule : il possède des réservations ou des entretiens.";
+        $_SESSION["erreur_vehicule"] = "Impossible de supprimer ce véhicule : il possède des réservations.";
         redirect("index.php");
     }
 }
@@ -377,6 +556,15 @@ $entretien = $stmt->fetchAll();
                 <h3 class="font-bold text-lg mb-5">Ajouter un client</h3>
 
                 <form action="index.php" method="POST" class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                    <?php if (!empty($errors)): ?>
+    <div class="md:col-span-2 bg-red-100 text-red-700 p-4 rounded-lg">
+        <ul>
+            <?php foreach ($errors as $error): ?>
+                <li><?= e($error) ?></li>
+            <?php endforeach; ?>
+        </ul>
+    </div>
+<?php endif; ?>
                     <input type="hidden" name="action" value="ajouter_client">
 
                     <div>
@@ -463,6 +651,12 @@ $entretien = $stmt->fetchAll();
             </div>
 
             <div class="bg-white border border-gray-200 rounded-xl overflow-x-auto mb-8">
+                <?php if (!empty($_SESSION["erreur_vehicule"])): ?>
+    <div class="bg-red-100 text-red-700 p-4 rounded-lg mb-4">
+        <?= e($_SESSION["erreur_vehicule"]) ?>
+    </div>
+    <?php unset($_SESSION["erreur_vehicule"]); ?>
+<?php endif; ?>
                 <table class="w-full text-sm text-left">
                     <thead class="bg-gray-100 text-gray-600">
                         <tr>
@@ -493,9 +687,14 @@ $entretien = $stmt->fetchAll();
                 <td class="p-4"><?= e($vehicule["marque"]) ?></td>
                 <td class="p-4"><?= e($vehicule["modele"]) ?></td>
                 <td class="p-4"><?= e($vehicule["prix_jour"]) ?> MAD</td>
-                <td class="p-4">
-    <form action="index.php" method="POST">
+<td class="p-4">
 
+    <a href="index.php?modifier_vehicule=<?= urlencode($vehicule["immatriculation"]) ?>#form-modifier-vehicule"
+       class="text-blue-600 hover:text-blue-800 mr-3">
+        Modifier
+    </a>
+
+    <form action="index.php" method="POST" class="inline">
         <input type="hidden" name="action" value="supprimer_vehicule">
 
         <input type="hidden" name="immatriculation"
@@ -506,6 +705,10 @@ $entretien = $stmt->fetchAll();
                 onclick="return confirm('Voulez-vous vraiment supprimer ce véhicule ?')">
             Supprimer
         </button>
+    </form>
+
+</td>
+
 
     </form>
 </td>
@@ -519,10 +722,104 @@ $entretien = $stmt->fetchAll();
                 </table>
             </div>
 
+            <?php if ($vehiculeAModifier): ?>
+
+<div id="form-modifier-vehicule" class="bg-blue-50 border border-blue-200 rounded-xl p-6 mb-8">
+
+    <h3 class="font-bold text-lg mb-5">Modifier un véhicule</h3>
+
+    <form action="index.php" method="POST" class="grid grid-cols-1 md:grid-cols-2 gap-5">
+
+        <input type="hidden" name="action" value="modifier_vehicule">
+
+        <input type="hidden" name="immatriculation"
+               value="<?= e($vehiculeAModifier["immatriculation"]) ?>">
+
+        <?php if (!empty($errors_vehicule)): ?>
+            <div class="md:col-span-2 bg-red-100 text-red-700 p-4 rounded-lg">
+                <ul>
+                    <?php foreach ($errors_vehicule as $error): ?>
+                        <li><?= e($error) ?></li>
+                    <?php endforeach; ?>
+                </ul>
+            </div>
+        <?php endif; ?>
+
+        <div>
+            <label class="block text-sm font-medium mb-2">Immatriculation</label>
+            <input type="text" readonly
+                   value="<?= e($vehiculeAModifier["immatriculation"]) ?>"
+                   class="w-full border border-gray-300 rounded-lg px-4 py-2.5 bg-gray-100">
+        </div>
+
+        <div>
+            <label class="block text-sm font-medium mb-2">Marque</label>
+            <input type="text" name="marque" required
+                   value="<?= e($_POST["marque"] ?? $vehiculeAModifier["marque"]) ?>"
+                   class="w-full border border-gray-300 rounded-lg px-4 py-2.5">
+        </div>
+
+        <div>
+            <label class="block text-sm font-medium mb-2">Modèle</label>
+            <input type="text" name="modele" required
+                   value="<?= e($_POST["modele"] ?? $vehiculeAModifier["modele"]) ?>"
+                   class="w-full border border-gray-300 rounded-lg px-4 py-2.5">
+        </div>
+
+        <div>
+            <label class="block text-sm font-medium mb-2">Année</label>
+            <input type="number" name="annee" required
+                   value="<?= e($_POST["annee"] ?? $vehiculeAModifier["annee"]) ?>"
+                   class="w-full border border-gray-300 rounded-lg px-4 py-2.5">
+        </div>
+
+        <div>
+            <label class="block text-sm font-medium mb-2">Kilométrage</label>
+            <input type="number" name="kilometrage" min="0" required
+                   value="<?= e($_POST["kilometrage"] ?? $vehiculeAModifier["kilometrage"]) ?>"
+                   class="w-full border border-gray-300 rounded-lg px-4 py-2.5">
+        </div>
+
+        <div>
+            <label class="block text-sm font-medium mb-2">Prix par jour (centimes)</label>
+            <input type="number" name="prix_jour" min="20000" max="80000" required
+                   value="<?= e($_POST["prix_jour"] ?? $vehiculeAModifier["prix_jour"]) ?>"
+                   class="w-full border border-gray-300 rounded-lg px-4 py-2.5">
+        </div>
+
+        <div class="md:col-span-2 flex gap-3">
+
+            <button type="submit"
+                    class="bg-blue-600 text-white px-6 py-2.5 rounded-lg hover:bg-blue-700">
+                Enregistrer les modifications
+            </button>
+
+            <a href="index.php#vehicules"
+               class="bg-gray-200 text-gray-700 px-6 py-2.5 rounded-lg">
+                Annuler
+            </a>
+
+        </div>
+
+    </form>
+</div>
+
+<?php endif; ?>
+
             <div id="form-vehicule" class="bg-white border border-gray-200 rounded-xl p-6">
                 <h3 class="font-bold text-lg mb-5">Ajouter un véhicule</h3>
 
                 <form action="index.php" method="POST" class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                    <?php if (!empty($errors_vehicule)): ?>
+    <div class="md:col-span-2 bg-red-100 text-red-700 p-4 rounded-lg">
+        <ul>
+            <?php foreach ($errors_vehicule as $error): ?>
+                <li><?= e($error) ?></li>
+            <?php endforeach; ?>
+        </ul>
+    </div>
+<?php endif; ?>
+                    <input type="hidden" name="action" value="ajouter_vehicule">
 
                     <div>
                         <label class="block text-sm font-medium mb-2">Immatriculation</label>
@@ -540,6 +837,17 @@ $entretien = $stmt->fetchAll();
                         <label class="block text-sm font-medium mb-2">Modèle</label>
                         <input type="text" name="modele" required placeholder="Exemple : Clio"
                             class="w-full border border-gray-300 rounded-lg px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium mb-2">Année</label>
+                        <input type="number" name="annee" required
+                            class="w-full border border-gray-300 rounded-lg px-4 py-2.5">
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-medium mb-2">Kilométrage</label>
+                        <input type="number" name="kilometrage" min="0" required
+                            class="w-full border border-gray-300 rounded-lg px-4 py-2.5">
                     </div>
 
                     <div>
