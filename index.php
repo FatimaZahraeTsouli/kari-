@@ -6,6 +6,13 @@ require_once "config/db.php";
 
 $pdo = db();
 
+// Récupérer les réservations pour le formulaire de paiement
+$reservationsPaiement = $pdo->query("
+    SELECT ref
+    FROM reservation
+    ORDER BY ref
+")->fetchAll();
+
 $clientAModifier = null;
 
 $vehiculeAModifier = null;
@@ -521,6 +528,106 @@ if (!empty($date_debut) && !empty($date_fin) && $date_fin > $date_debut) {
         redirect("index.php");
     }
 }
+
+
+
+
+// Ajouter un paiement
+$errors_paiement = [];
+
+if (
+    $_SERVER["REQUEST_METHOD"] === "POST" &&
+    ($_POST["action"] ?? "") === "ajouter_paiement"
+) {
+    $reservation_ref = trim($_POST["reservation_ref"] ?? "");
+    $montant = $_POST["montant"] ?? "";
+    $date_paiement = $_POST["date_paiement"] ?? "";
+    $mode = $_POST["mode"] ?? "";
+
+    // Vérifier la réservation
+    $stmt = $pdo->prepare("
+        SELECT COUNT(*)
+        FROM reservation
+        WHERE ref = :ref
+    ");
+
+    $stmt->execute([
+        ":ref" => $reservation_ref
+    ]);
+
+    if ($stmt->fetchColumn() == 0) {
+        $errors_paiement[] = "La réservation sélectionnée n'existe pas.";
+    }
+
+    // Vérifier le montant
+    if (
+        filter_var($montant, FILTER_VALIDATE_INT) === false ||
+        $montant <= 0
+    ) {
+        $errors_paiement[] = "Le montant doit être un entier positif en centimes.";
+    }
+
+    // Vérifier la date
+    $dateValide = DateTime::createFromFormat('!Y-m-d', $date_paiement);
+
+    if (
+        !$dateValide ||
+        $dateValide->format('Y-m-d') !== $date_paiement
+    ) {
+        $errors_paiement[] = "La date du paiement est invalide.";
+    }
+
+    // Vérifier le mode de paiement
+    $modesAutorises = ["especes", "carte", "virement"];
+
+    if (!in_array($mode, $modesAutorises, true)) {
+        $errors_paiement[] = "Le mode de paiement sélectionné est invalide.";
+    }
+
+    if (empty($errors_paiement)) {
+
+        // Générer une référence de paiement
+        $stmt = $pdo->query("
+            SELECT MAX(CAST(SUBSTRING(ref, 2) AS UNSIGNED))
+            FROM paiement
+        ");
+
+        $dernierNumero = $stmt->fetchColumn();
+        $nouveauNumero = ($dernierNumero ?? 0) + 1;
+
+        $ref = "P" . str_pad($nouveauNumero, 3, "0", STR_PAD_LEFT);
+
+        // Insérer le paiement
+        $stmt = $pdo->prepare("
+            INSERT INTO paiement (
+                ref,
+                ref_reservation,
+                date_paiement,
+                montant,
+                mode
+            )
+            VALUES (
+                :ref,
+                :reservation_ref,
+                :date_paiement,
+                :montant,
+                :mode
+            )
+        ");
+
+        $stmt->execute([
+            ":ref" => $ref,
+            ":reservation_ref" => $reservation_ref,
+            ":date_paiement" => $date_paiement,
+            ":montant" => $montant,
+            ":mode" => $mode
+        ]);
+
+        redirect("index.php");
+    }
+}
+
+
 
 // afficher reservations 
 $stmt = $pdo->query(" SELECT reservation.*, clients.nom, clients.prenom, vehicule.marque, vehicule.modele FROM reservation
@@ -1207,10 +1314,10 @@ $entretien = $stmt->fetchAll();
                         <?php else: ?>
                             <?php foreach ($paiement as $paiement): ?>
                                 <tr>
-                                    <td class="p-4"><?=e($paiement['ref_reservation']) ?></td>
-                                    <td class="p-4"><?=e($paiement['date_paiement']) ?></td>
-                                    <td class="p-4"><?=e($paiement['montant']) ?></td>
-                                    <td class="p-4"><?=e($paiement['mode']) ?></td>
+                                    <td class="p-4"><?= e($paiement['ref_reservation']) ?></td>
+                                    <td class="p-4"><?= e($paiement['montant']) ?></td>
+                                    <td class="p-4"><?= e($paiement['date_paiement']) ?></td>
+                                    <td class="p-4"><?= e($paiement['mode']) ?></td>
                                 </tr>
                             <?php endforeach; ?>
                         <?php endif; ?>
@@ -1222,12 +1329,19 @@ $entretien = $stmt->fetchAll();
                 <h3 class="font-bold text-lg mb-5">Ajouter un paiement</h3>
 
                 <form action="index.php" method="POST" class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                    <input type="hidden" name="action" value="ajouter_paiement">
 
                     <div>
                         <label class="block text-sm font-medium mb-2">Réservation</label>
                         <select name="reservation_ref" required
                             class="w-full border border-gray-300 rounded-lg px-4 py-2.5 bg-white">
                             <option value="">Sélectionner une réservation</option>
+
+                            <?php foreach ($reservationsPaiement as $reservation): ?>
+                            <option value="<?= e($reservation['ref']) ?>">
+                            <?= e($reservation['ref']) ?>
+                            </option>
+                            <?php endforeach; ?>
                         </select>
                     </div>
 
