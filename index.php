@@ -404,13 +404,18 @@ if (
     $statut = $_POST["statut"] ?? "";
 
     // Vérifier les dates
-    if (
-        empty($date_debut) ||
-        empty($date_fin) ||
-        $date_fin <= $date_debut
-    ) {
-        $errors_reservation[] = "La date de fin doit être supérieure à la date de début.";
-    }
+    $dateDebut = DateTime::createFromFormat('!Y-m-d', $date_debut);
+$dateFin = DateTime::createFromFormat('!Y-m-d', $date_fin);
+
+if (
+    !$dateDebut ||
+    !$dateFin ||
+    $dateDebut->format('Y-m-d') !== $date_debut ||
+    $dateFin->format('Y-m-d') !== $date_fin ||
+    $dateFin <= $dateDebut
+) {
+    $errors_reservation[] = "La date de fin doit être supérieure à la date de début.";
+}
 
     // Vérifier le prix
     if (
@@ -440,6 +445,31 @@ if (
     if (!in_array($statut, $statutsAutorises, true)) {
         $errors_reservation[] = "Le statut sélectionné est invalide.";
     }
+
+    // Vérifier la disponibilité du véhicule
+if (!empty($date_debut) && !empty($date_fin) && $date_fin > $date_debut) {
+
+    $stmt = $pdo->prepare("
+        SELECT COUNT(*)
+        FROM reservation
+        WHERE immatriculation = :immatriculation
+        AND statut != 'annulee'
+        AND date_debut < :date_fin
+        AND date_fin > :date_debut
+    ");
+
+    $stmt->execute([
+        ":immatriculation" => $immatriculation,
+        ":date_debut" => $date_debut,
+        ":date_fin" => $date_fin
+    ]);
+
+    $reservationExiste = $stmt->fetchColumn();
+
+    if ($reservationExiste > 0) {
+        $errors_reservation[] = "Ce véhicule est déjà réservé pendant cette période.";
+    }
+}
 
     if (empty($errors_reservation)) {
 
