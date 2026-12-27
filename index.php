@@ -264,7 +264,7 @@ VALUES (
 }
 
 
-// modifier un véhicule
+// modifier véhicule
 if (
     $_SERVER["REQUEST_METHOD"] === "POST" &&
     ($_POST["action"] ?? "") === "modifier_vehicule"
@@ -383,6 +383,111 @@ if (
 
     } else {
         $_SESSION["erreur_vehicule"] = "Impossible de supprimer ce véhicule : il possède des réservations.";
+        redirect("index.php");
+    }
+}
+
+
+// ajouter une réservation
+$errors_reservation = [];
+
+if (
+    $_SERVER["REQUEST_METHOD"] === "POST" &&
+    ($_POST["action"] ?? "") === "ajouter_reservation"
+) {
+    $ref_carnet = $_POST["ref_carnet"] ?? "";
+    $immatriculation = $_POST["immatriculation"] ?? "";
+    $date_debut = $_POST["date_debut"] ?? "";
+    $date_fin = $_POST["date_fin"] ?? "";
+    $prix_jour = $_POST["prix_jour_centimes"] ?? "";
+    $caution = $_POST["caution"] ?? "";
+    $statut = $_POST["statut"] ?? "";
+
+    // Vérifier les dates
+    if (
+        empty($date_debut) ||
+        empty($date_fin) ||
+        $date_fin <= $date_debut
+    ) {
+        $errors_reservation[] = "La date de fin doit être supérieure à la date de début.";
+    }
+
+    // Vérifier le prix
+    if (
+        filter_var($prix_jour, FILTER_VALIDATE_INT) === false ||
+        $prix_jour <= 0
+    ) {
+        $errors_reservation[] = "Le prix par jour doit être un entier positif.";
+    }
+
+    // Vérifier la caution
+    if (
+        filter_var($caution, FILTER_VALIDATE_INT) === false ||
+        $caution < 0
+    ) {
+        $errors_reservation[] = "La caution doit être un entier positif ou égal à zéro.";
+    }
+
+    // Vérifier le statut
+    $statutsAutorises = [
+        "en_attente",
+        "confirmee",
+        "en_cours",
+        "terminee",
+        "annulee"
+    ];
+
+    if (!in_array($statut, $statutsAutorises, true)) {
+        $errors_reservation[] = "Le statut sélectionné est invalide.";
+    }
+
+    if (empty($errors_reservation)) {
+
+        // Générer une référence
+        $stmt = $pdo->query("
+            SELECT MAX(CAST(SUBSTRING(ref, 2) AS UNSIGNED))
+            FROM reservation
+        ");
+
+        $dernierNumero = $stmt->fetchColumn();
+        $nouveauNumero = ($dernierNumero ?? 0) + 1;
+        $ref = "R" . str_pad($nouveauNumero, 3, "0", STR_PAD_LEFT);
+
+        // Insérer la réservation
+        $stmt = $pdo->prepare("
+            INSERT INTO reservation (
+                ref,
+                ref_carnet,
+                immatriculation,
+                date_debut,
+                date_fin,
+                prix_jour_centimes,
+                caution_centimes,
+                statut
+            )
+            VALUES (
+                :ref,
+                :ref_carnet,
+                :immatriculation,
+                :date_debut,
+                :date_fin,
+                :prix_jour,
+                :caution,
+                :statut
+            )
+        ");
+
+        $stmt->execute([
+            ":ref" => $ref,
+            ":ref_carnet" => $ref_carnet,
+            ":immatriculation" => $immatriculation,
+            ":date_debut" => $date_debut,
+            ":date_fin" => $date_fin,
+            ":prix_jour" => $prix_jour,
+            ":caution" => $caution,
+            ":statut" => $statut
+        ]);
+
         redirect("index.php");
     }
 }
@@ -948,21 +1053,47 @@ $entretien = $stmt->fetchAll();
                 <h3 class="font-bold text-lg mb-5">Créer une réservation</h3>
 
                 <form action="index.php" method="POST" class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                    <input type="hidden" name="action" value="ajouter_reservation">
+                    <?php if (!empty($errors_reservation)): ?>
+    <div class="md:col-span-2 bg-red-100 text-red-700 p-4 rounded-lg">
+        <ul>
+            <?php foreach ($errors_reservation as $error): ?>
+                <li><?= e($error) ?></li>
+            <?php endforeach; ?>
+        </ul>
+    </div>
+<?php endif; ?>
 
                     <div>
                         <label class="block text-sm font-medium mb-2">Client</label>
                         <select name="ref_carnet" required
-                            class="w-full border border-gray-300 rounded-lg px-4 py-2.5 bg-white">
-                            <option value="">Sélectionner un client</option>
-                        </select>
+    class="w-full border border-gray-300 rounded-lg px-4 py-2.5 bg-white">
+
+    <option value="">Sélectionner un client</option>
+
+    <?php foreach ($clients as $client): ?>
+        <option value="<?= e($client["ref_carnet"]) ?>">
+            <?= e($client["nom"] . " " . $client["prenom"]) ?>
+        </option>
+    <?php endforeach; ?>
+
+</select>
                     </div>
 
                     <div>
                         <label class="block text-sm font-medium mb-2">Véhicule</label>
                         <select name="immatriculation" required
-                            class="w-full border border-gray-300 rounded-lg px-4 py-2.5 bg-white">
-                            <option value="">Sélectionner un véhicule</option>
-                        </select>
+    class="w-full border border-gray-300 rounded-lg px-4 py-2.5 bg-white">
+
+    <option value="">Sélectionner un véhicule</option>
+
+    <?php foreach ($vehicules as $vehicule): ?>
+        <option value="<?= e($vehicule["immatriculation"]) ?>">
+            <?= e($vehicule["marque"] . " " . $vehicule["modele"] . " - " . $vehicule["immatriculation"]) ?>
+        </option>
+    <?php endforeach; ?>
+
+</select>
                     </div>
 
                     <div>
@@ -978,9 +1109,9 @@ $entretien = $stmt->fetchAll();
                     </div>
 
                     <div>
-                        <label class="block text-sm font-medium mb-2">Prix total (centimes)</label>
-                        <input type="number" name="prix_total" min="0" required
-                            class="w-full border border-gray-300 rounded-lg px-4 py-2.5">
+                        <label class="block text-sm font-medium mb-2">Prix par jour (centimes)</label>
+<input type="number" name="prix_jour_centimes" min="1" required
+    class="w-full border border-gray-300 rounded-lg px-4 py-2.5">
                     </div>
 
                     <div>
